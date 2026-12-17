@@ -1,0 +1,214 @@
+diff --git a/docs/plugins.md b/docs/plugins.md
+index 47db960..36b78cd 100644
+--- a/docs/plugins.md
++++ b/docs/plugins.md
+@@ -334,6 +334,7 @@ listed. They fill its section, its view and its submenus.
+ | `subtitle` | One short line: under the name on a tile, in the size column of the list, and in the details. Translated. |
+ | `details` | Rows for the details column, each `[label, value]`; the label is translated, the value isn't. |
+ | `open` | What opening it does (see [Opening an item](#opening-an-item)). An item without one is only a target in its plugin's submenus. |
++| `button` | A button at the row's end, for what the row does besides being opened: `{"command": [...], "glyph": "eject", "text": "Unmount %1", "busy": "Unmounting %1…"}`. Shown while the row is hovered or on the keyboard's row, like the ✕. `glyph` is one of Folio's own ([Icons](#icons), `eject` when left out); `text` is its tooltip and the name a failure is reported under, with the item's name filled in for `%1`. **A local addition to this interface** — a Folio without the patch ignores the key, and the row simply has no button. |
+ 
+ **`places`** puts a status, or another icon, on sidebar rows Folio already
+ has: Home's folders, pinned folders and drives. `path` may start with `~`.
+diff --git a/src/Sidebar.qml b/src/Sidebar.qml
+index 469ed84..8867e5e 100644
+--- a/src/Sidebar.qml
++++ b/src/Sidebar.qml
+@@ -346,6 +346,11 @@ Rectangle {
+         // while hovered or on the keyboard's row.
+         property string dismissText
+         signal dismissed()
++        // A trailing button of the row's own, for what it can do besides
++        // being opened (a plugin's unmount, say), shown the same way.
++        property string actionGlyph
++        property string actionText
++        signal actionTriggered()
+         property string status
+         property color statusColor
+         // A quiet second line under the name, for what's too long to sit
+@@ -353,7 +358,14 @@ Rectangle {
+         property string detail
+         // Room at the row's far end (its left, when mirrored), for the dismiss
+         // button over it. Padding isn't mirrored by itself.
+-        readonly property real endPadding: dismiss.visible ? dismiss.implicitWidth + 6 : 14
++        readonly property real endPadding: {
++            let room = 14
++            if (rowAction.visible)
++                room += rowAction.implicitWidth + 6
++            if (dismiss.visible)
++                room += dismiss.implicitWidth + 6
++            return room
++        }
+         // What a plugin says about this folder: a status, and an icon of
+         // its own.
+         readonly property var mark: dropPath.length > 0 ? plugins.marks[dropPath] : undefined
+@@ -425,6 +437,17 @@ Rectangle {
+                 size: 11
+             }
+         }
++        IconButton {
++            id: rowAction
++            anchors.right: dismiss.visible ? dismiss.left : parent.right
++            anchors.verticalCenter: parent.verticalCenter
++            implicitWidth: Math.round(28 * theme.textScale)
++            implicitHeight: Math.round(28 * theme.textScale)
++            visible: row.actionText.length > 0 && (row.hovered || hovered || row.keyed)
++            glyph: row.actionGlyph
++            text: row.actionText
++            onClicked: row.actionTriggered()
++        }
+         IconButton {
+             id: dismiss
+             anchors.right: parent.right
+@@ -711,6 +734,9 @@ Rectangle {
+                             onClicked: sidebar.target.open(modelData.path)
+                             dismissText: modelData.forgettable ? qsTr("Remove from the sidebar") : ""
+                             onDismissed: plugins.forget(itemRow.modelData.plugin, itemRow.modelData.id)
++                            actionGlyph: modelData.button && modelData.button.glyph ? modelData.button.glyph : ""
++                            actionText: modelData.button ? modelData.button.text : ""
++                            onActionTriggered: sidebar.target.runButton(itemRow.modelData.path)
+                         }
+                     }
+                     PlaceRow {
+diff --git a/src/backend.cpp b/src/backend.cpp
+index 0f160ed..14619f3 100644
+--- a/src/backend.cpp
++++ b/src/backend.cpp
+@@ -508,6 +508,24 @@ void Backend::openItem(const QString &path) {
+     }
+ }
+ 
++void Backend::runButton(const QString &itemPath) {
++    const auto item = m_plugins ? m_plugins->item(itemPath) : std::nullopt;
++    if (!item || !item->button.contains("command") || m_mounter.busy())
++        return;
++    // Like an item's run command: the status bar says what's being done, and
++    // what the command asks for afterwards (a notice, or why it failed).
++    const int run = ++m_lastRun;
++    QPointer<Backend> self(this);
++    const QString busy = m_plugins->runButton(itemPath, [self, run](const Plugins::Result &result) {
++        if (self)
++            self->finish(run, result);
++    });
++    if (!busy.isEmpty()) {
++        m_runs.append({run, busy});
++        emit busyChanged();
++    }
++}
++
+ void Backend::mount(const QString &url, const QString &name, bool verified) {
+     m_mountBare = QUrl(url).path().isEmpty() || QUrl(url).path() == "/";
+     m_mountName = name;
+diff --git a/src/backend.h b/src/backend.h
+index c07cb1d..b9d7621 100644
+--- a/src/backend.h
++++ b/src/backend.h
+@@ -93,6 +93,9 @@ public:
+ 
+     Q_INVOKABLE void navigate(const QString &path, bool selectFirst = true);
+     Q_INVOKABLE void open(const QString &path);
++    // Runs the trailing button of a plugin's sidebar row (its item path),
++    // showing the busy text the plugin gave it meanwhile.
++    Q_INVOKABLE void runButton(const QString &itemPath);
+     Q_INVOKABLE void goUp();
+     Q_INVOKABLE void back();
+     Q_INVOKABLE void forward();
+diff --git a/src/plugins.cpp b/src/plugins.cpp
+index 074dc61..8a513d1 100644
+--- a/src/plugins.cpp
++++ b/src/plugins.cpp
+@@ -391,6 +391,7 @@ std::optional<Plugins::Output> Plugins::parseOutput(const QByteArray &json) {
+         const QJsonObject o = value.toObject();
+         Item item{o.value("id").toString(), o.value("name").toString(), o.value("icon").toString("file"),
+                   o.value("subtitle"), o.value("details").toArray(), o.value("open").toObject()};
++        item.button = o.value("button").toObject();
+         // The id is what Folio remembers an item by, so it has to be one.
+         if (item.id.isEmpty() || item.name.isEmpty() || seen.contains(item.id))
+             continue;
+@@ -694,9 +695,17 @@ QVariantMap Plugins::itemMap(const Manifest &plugin, const Item &item) const {
+     if (QDir::isRelativePath(folder))
+         folder.clear();
+     const QString root = item.open.contains("mount") ? Mounter::folderFor(item.open.value("mount").toString()) : folder;
++    // The trailing button, if the item has one: what to draw it as, and what
++    // it says (its text with the item's name filled in, for the tooltip and
++    // for anything that goes wrong).
++    QVariantMap button;
++    if (item.button.contains("command"))
++        button = QVariantMap{{"glyph", icon(plugin, item.button.value("glyph").toString("eject"))},
++                             {"text", buttonText(plugin, item)}};
+     return {{"plugin", plugin.id}, {"id", item.id}, {"path", pathOf(plugin.id, item.id)}, {"name", item.name},
+             {"icon", icon(plugin, item.icon)}, {"subtitle", item.subtitle.isUndefined() ? QString() : text(plugin, item.subtitle)},
+-            {"details", rowsOf(plugin, item.details)}, {"root", root}, {"folder", folder}, {"forgettable", plugin.opened}};
++            {"details", rowsOf(plugin, item.details)}, {"root", root}, {"folder", folder},
++            {"forgettable", plugin.opened}, {"button", button}};
+ }
+ 
+ void Plugins::rebuild() {
+@@ -981,6 +990,31 @@ void Plugins::run(const QString &itemPath, const Done &done) {
+         act(*m, itemPath, found->name, *command, environment(*m), false, done);
+ }
+ 
++QString Plugins::buttonText(const Manifest &plugin, const Item &item) {
++    // The item's name stands in for %1, and for a button that says nothing.
++    const QJsonValue said = item.button.value("text");
++    if (said.isString())
++        return text(plugin, QJsonArray{said.toString(), item.name});
++    return item.name;
++}
++
++QString Plugins::runButton(const QString &itemPath, const Done &done) {
++    const Manifest *m = manifest(split(itemPath).first);
++    const auto found = item(itemPath);
++    const auto command = found ? commandOf(found->button.value("command")) : std::nullopt;
++    if (!m || !command) {
++        // A button with nothing to run would be drawn doing nothing.
++        if (m && found && !found->button.isEmpty())
++            complain(m->id, "an item's button has no command to run");
++        finish(done, {});
++        return {};
++    }
++    const QString label = buttonText(*m, *found);
++    const QJsonValue busy = found->button.value("busy");
++    act(*m, itemPath + "#button", label, *command, environment(*m), false, done);
++    return busy.isString() ? text(*m, QJsonArray{busy.toString(), found->name}) : QString();
++}
++
+ void Plugins::finish(const Done &done, const Result &result) {
+     // Always later, never inside the call that started it.
+     QTimer::singleShot(0, this, [done, result] { done(result); });
+diff --git a/src/plugins.h b/src/plugins.h
+index e141274..5481785 100644
+--- a/src/plugins.h
++++ b/src/plugins.h
+@@ -78,6 +78,10 @@ public:
+         QJsonValue subtitle;
+         QJsonArray details;
+         QJsonObject open;
++        // The trailing button the item's row shows, if any: {command, glyph,
++        // text, busy}. Local addition to the interface (see
++        // docs/plugins.md).
++        QJsonObject button;
+     };
+     struct Mark {
+         QString path, icon, tone;
+@@ -147,6 +151,10 @@ public:
+                   const std::function<bool()> &wanted, const std::function<void()> &done);
+     // Runs an item's run command, the same way.
+     void run(const QString &itemPath, const Done &done);
++    // Runs the command of an item's trailing button (the `button` key of an
++    // item the poll printed), the same way. Returns what the status bar says
++    // meanwhile.
++    QString runButton(const QString &itemPath, const Done &done);
+ 
+     // The item a plugin:<id>/<item> path names, if its plugin lists it.
+     std::optional<Item> item(const QString &itemPath) const;
+@@ -208,6 +216,9 @@ private:
+     bool available(const Manifest &plugin, const QString &action) const;
+     QProcessEnvironment environment(const Manifest &plugin) const;
+     QString icon(const Manifest &plugin, const QString &name) const;
++    // What an item's trailing button says: its text with the item's name
++    // for %1, or the name when it says nothing.
++    static QString buttonText(const Manifest &plugin, const Item &item);
+     QVariantMap itemMap(const Manifest &plugin, const Item &item) const;
+     // Runs a plugin's details command for `path`, for those waiting on `key`.
+     void ask(const Manifest &plugin, const QString &path, const QString &key);

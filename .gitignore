@@ -2,3 +2,9 @@
 *.bak
 *~
 .DS_Store
+
+# What building the patched folio package leaves behind.
+patches/folio/src/
+patches/folio/pkg/
+patches/folio/*.pkg.tar.zst
+patches/folio/*.tar.gz

@@ -82,12 +82,30 @@ shares='{"10.0.0.2":["media","backup"]}'
 mounted='[{"server":"10.0.0.2","share":"media","uri":"smb://10.0.0.2/media/"},{"server":"other.local","share":"docs","uri":"smb://other.local/docs/"}]'
 
 # The sidebar: the Network row first, then what's mounted -- no folder that
-# nobody has mounted.
-sidebar=$(jq -n -f "$shared/items-sidebar.jq" --argjson mounted "$mounted")
+# nobody has mounted. Two shapes: on its own row (stock Folio), or as the
+# button at the mount row's end (the locally patched one).
+sidebar=$(jq -n -f "$shared/items-sidebar.jq" --argjson mounted "$mounted" --argjson inline false)
 [ "$(printf '%s' "$sidebar" | jq -r '[.items[].id] | join(" ")')" = \
   "network smb://10.0.0.2/media unmount:10.0.0.2/media smb://other.local/docs unmount:other.local/docs" ] &&
     check "the sidebar is the Network row and the mounts, each with its unmount" ok ||
     check "the sidebar is the Network row and the mounts, each with its unmount" no
+patched=$(jq -n -f "$shared/items-sidebar.jq" --argjson mounted "$mounted" --argjson inline true)
+[ "$(printf '%s' "$patched" | jq -r '[.items[].id] | join(" ")')" = \
+  "network smb://10.0.0.2/media smb://other.local/docs" ] &&
+    check "with the patched Folio there's no unmount row, just the mount" ok ||
+    check "with the patched Folio there's no unmount row, just the mount" no
+[ "$(printf '%s' "$patched" | jq -r '.items[] | select(.id == "smb://10.0.0.2/media") | .button.command | join(" ")')" = \
+  "./unmount smb://10.0.0.2/media/" ] &&
+    check "the mount's row button runs the unmount command" ok ||
+    check "the mount's row button runs the unmount command" no
+[ "$(printf '%s' "$patched" | jq -r '.items[] | select(.id == "smb://10.0.0.2/media") | .button.glyph')" = eject ] &&
+    check "the mount's row button is the eject glyph" ok ||
+    check "the mount's row button is the eject glyph" no
+[ "$(printf '%s' "$patched" | jq -r '.items[] | select(.id == "smb://10.0.0.2/media") | .button.text')" = "Unmount %1" ] &&
+    check "the row button is labelled with the plugin's template" ok ||
+    check "the row button is labelled with the plugin's template" no
+[ "$(printf '%s' "$patched" | jq -r '.items[] | select(.id == "network") | .button')" = null ] &&
+    check "the Network row has no button" ok || check "the Network row has no button" no
 [ "$(printf '%s' "$sidebar" | jq -r '.items[0].name')" = Network ] &&
     check "the Network row is first, above the mounts" ok ||
     check "the Network row is first, above the mounts" no

@@ -8,11 +8,9 @@ and it mounts through GVfs and opens.
 
 ```
 SMB
-  Network           <- the entry: the computers, and what they share
-  data              <- a share mounted now, drawn as a drive
-  Unmount data      <- its eject row
-  tech
-  Unmount tech
+  Network              <- the entry: the computers, and what they share
+  data             ⏏   <- a share mounted now, drawn as a drive
+  tech             ⏏      the eject at its end unmounts it
 ```
 
 A share nobody has mounted yet isn't in this section at all: it lives in the
@@ -85,20 +83,51 @@ Three sources:
 
 ## Unmounting
 
-Every mounted share is followed by **Unmount `<share>`**, with an eject icon,
-which unmounts it through GVfs and says so in the status bar. Right-clicking
-any file or folder inside a mounted share gives **Unmount Share** as well.
+Every mounted share has an **eject button at the end of its own row** — the
+patch below is what draws it — which unmounts the share through GVfs and says
+so in the status bar. Right-clicking any file or folder inside a mounted share
+gives **Unmount Share** as well.
 
-The eject being a row of its own, rather than a button at the right end of the
-share's row, is Folio's plugin interface: a row can only be *opened*, and the
-only control Folio draws on one itself is the ✕ that takes a row off the
-sidebar (and only in "opened rows" mode, where it forgets the row rather than
-running anything). A trailing button needs a change in Folio — the shape of
-`#424`/`#514` in the list at the end of this file.
+Without the patch (stock Folio) the eject can't be drawn there: a plugin's row
+can only be *opened*, and the only control Folio draws on a row itself is the
+✕ that takes a row off the sidebar, which forgets the row rather than running
+anything. On a Folio with no `/usr/share/folio/row-buttons` marker — the file
+the patched build installs — the plugin quietly puts the unmount back on a row
+of its own instead, so the share is never unmountable from the sidebar. F5
+after installing or replacing Folio is enough for the plugin to switch.
 
 Known rough edge: after an unmount, a pane still showing that folder keeps
 showing what it last read until you navigate somewhere else. Folio isn't told
-the mount went away; the plugin only drops its rows.
+the mount went away; the plugin only drops its row.
+
+## The local Folio patch
+
+`patches/folio/` is a rebuild of the `folio` package with one small addition:
+an item may carry a `button`, a control drawn at the right end of the row it
+makes, shown while the row is hovered or on the keyboard's row exactly as the
+✕ is. It is a local extension to the plugin interface, documented in
+`docs/plugins.md` by the patch itself; a Folio without it ignores the key, and
+the row simply has no button.
+
+```sh
+patches/folio/apply.sh      # builds it and installs it (one approval prompt)
+```
+
+It needs `cmake`, `gcc`, `make` and `fakeroot`, all of which Omarchy has, and
+your approval for the single `pacman -U` at the end. The package is built with
+a bumped `pkgrel` (`0.8.7-1.1`), so pacman takes it over the repository's and
+leaves it alone until Folio itself is updated.
+
+**After a Folio update the patch is gone** — the update installs the stock
+package over it, marker and all. The plugin notices (no marker) and returns to
+the unmount row by itself, so nothing breaks in the meantime; run
+`apply.sh` again when you want the button back. The patch applies to 0.8.7 by
+line, so a version bump may need it re-cut: `apply.sh` fails loudly in
+`prepare()` rather than building something wrong.
+
+The five edits are `src/plugins.{h,cpp}` (the item's `button`, and running its
+command), `src/backend.{h,cpp}` (showing its busy text and acting on what it
+prints) and `src/Sidebar.qml` (the button itself, and room for it in the row).
 
 ## What it remembers, and where
 

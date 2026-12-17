@@ -34,7 +34,10 @@ fi
 [ -r "$state/expanded.json" ] || printf '[]\n' > "$state/expanded.json"
 
 if [ "$mode" = sidebar ]; then
-    exec jq -n --argjson mounted "$(mounted_json)" -f items-sidebar.jq
+    # With the patched Folio the eject is the mount's own row's button; with
+    # a stock one it has to be a row of its own.
+    if [ "$(folio_row_buttons)" = yes ]; then inline=true; else inline=false; fi
+    exec jq -n --argjson mounted "$(mounted_json)" --argjson inline "$inline" -f items-sidebar.jq
 fi
 
 # The shares listed for each computer, as {address: [share, ...]}.

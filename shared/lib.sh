@@ -93,6 +93,13 @@ manual_hosts() {
     done
 }
 
+# Whether the Folio running here draws a trailing button on a plugin's row:
+# the locally patched build installs a marker file a stock one doesn't have.
+# Without it, the sidebar unmount falls back to a row of its own.
+folio_row_buttons() {
+    [ -r /usr/share/folio/row-buttons ] && echo yes || echo no
+}
+
 # Looks for the computers on the network and writes them where the poll
 # reads them; a look that finds nothing leaves the ones known already.
 write_hosts() {
