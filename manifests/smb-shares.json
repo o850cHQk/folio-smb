@@ -1,0 +1,7 @@
+{
+  "folio": 1,
+  "requires": ["gio", "jq"],
+  "poll": { "command": ["./poll", "shares"], "every": 20 },
+  "view": { "title": "SMB", "label": "Network", "icon": "icons/network.svg",
+            "empty": "No computers sharing files were found" }
+}

@@ -1,10 +1,8 @@
 {
   "folio": 1,
   "requires": ["gio", "jq"],
-  "poll": { "command": ["./poll"], "every": 20 },
+  "poll": { "command": ["./poll", "sidebar"], "every": 5 },
   "section": { "title": "SMB" },
-  "view": { "title": "SMB", "label": "Network", "icon": "peer",
-            "empty": "No computers sharing files were found" },
   "actions": [
     { "id": "unmount", "label": "Unmount Share", "under": ["/run/user/"], "single": true,
       "command": ["./unmount"], "busy": "Unmounting %1…" }

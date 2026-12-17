@@ -1,6 +1,7 @@
 {
   "SMB": "SMB",
   "Network": "Network",
+  "Computers sharing files": "Computers sharing files",
   "Computer": "Computer",
   "No computers sharing files were found": "No computers sharing files were found",
   "Unmount Share": "Unmount Share",
@@ -14,5 +15,7 @@
   "Nothing selected is on a mounted share.": "Nothing selected is on a mounted share.",
   "Server": "Server",
   "Share": "Share",
-  "State": "State"
+  "Shares": "Shares",
+  "State": "State",
+  "Mounted": "Mounted"
 }

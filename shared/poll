@@ -1,11 +1,26 @@
 #!/bin/sh
-# Prints the plugin's items: the computers found on the network, the shares
-# of the ones opened in the sidebar, and the shares mounted now -- each with a
-# row of its own to unmount it.
+# Prints the items of whichever half of the plugin asked.
+#
+#   ./poll sidebar   the SMB section: the row that opens the list of computers,
+#                    then the shares mounted now, each with its unmount row
+#   ./poll shares    the view (plugin:smb-shares): the computers, their shares
+#                    once opened, and any mount nobody announced -- the list to
+#                    pick from
+#
+# The view's plugin has no section, so none of what it lists fills the sidebar.
 
 set -eu
 cd "$(dirname "$0")" || exit 1
 . ./lib.sh
+
+mode=${1:-sidebar}
+case $mode in
+    sidebar | shares) ;;
+    *)
+        echo "poll: unknown mode: $mode" >&2
+        exit 1
+        ;;
+esac
 
 state=$(state_dir)
 mkdir -p "$state/shares"
@@ -17,6 +32,10 @@ if [ "$(stale "$state/hosts.json" 60)" = yes ]; then
 fi
 [ -r "$state/hosts.json" ] || printf '[]\n' > "$state/hosts.json"
 [ -r "$state/expanded.json" ] || printf '[]\n' > "$state/expanded.json"
+
+if [ "$mode" = sidebar ]; then
+    exec jq -n --argjson mounted "$(mounted_json)" -f items-sidebar.jq
+fi
 
 # The shares listed for each computer, as {address: [share, ...]}.
 shares='{}'
@@ -32,4 +51,4 @@ exec jq -n \
     --argjson expanded "$(cat "$state/expanded.json")" \
     --argjson shares "$shares" \
     --argjson mounted "$(mounted_json)" \
-    -f items.jq
+    -f items-shares.jq
