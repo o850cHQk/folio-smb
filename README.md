@@ -160,3 +160,8 @@ with pins by address, and [#446](https://github.com/omacom/folio/pull/446)
 mounts through the kernel's SMB client instead of GVfs. All four are open as of
 Folio 0.8.7. If they land, this plugin's job is discovery, and it will shrink to
 sitting on top of them.
+
+## Licence
+
+MIT, in [LICENSE](LICENSE). Folio itself is MIT too, and
+`patches/folio/folio-row-button.patch` is a diff against its source.
