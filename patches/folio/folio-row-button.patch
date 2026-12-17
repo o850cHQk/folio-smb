@@ -1,58 +1,64 @@
 diff --git a/docs/plugins.md b/docs/plugins.md
-index 47db960..36b78cd 100644
+index 47db960..811a69d 100644
 --- a/docs/plugins.md
 +++ b/docs/plugins.md
 @@ -334,6 +334,7 @@ listed. They fill its section, its view and its submenus.
  | `subtitle` | One short line: under the name on a tile, in the size column of the list, and in the details. Translated. |
  | `details` | Rows for the details column, each `[label, value]`; the label is translated, the value isn't. |
  | `open` | What opening it does (see [Opening an item](#opening-an-item)). An item without one is only a target in its plugin's submenus. |
-+| `button` | A button at the row's end, for what the row does besides being opened: `{"command": [...], "glyph": "eject", "text": "Unmount %1", "busy": "Unmounting %1…"}`. Shown while the row is hovered or on the keyboard's row, like the ✕. `glyph` is one of Folio's own ([Icons](#icons), `eject` when left out); `text` is its tooltip and the name a failure is reported under, with the item's name filled in for `%1`. **A local addition to this interface** — a Folio without the patch ignores the key, and the row simply has no button. |
++| `button` | A button over the row's icon, for what the row does besides being opened: `{"command": [...], "glyph": "eject", "text": "Unmount %1", "busy": "Unmounting %1…"}`. It replaces the icon while the row is hovered or on the keyboard's row, as a mounted drive's eject does. `glyph` is one of Folio's own ([Icons](#icons), `eject` when left out); `text` is its tooltip and the name a failure is reported under, with the item's name filled in for `%1`. **A local addition to this interface** — a Folio without the patch ignores the key, and the row simply has no button. |
  
  **`places`** puts a status, or another icon, on sidebar rows Folio already
  has: Home's folders, pinned folders and drives. `path` may start with `~`.
 diff --git a/src/Sidebar.qml b/src/Sidebar.qml
-index 469ed84..8867e5e 100644
+index 469ed84..60b5e7f 100644
 --- a/src/Sidebar.qml
 +++ b/src/Sidebar.qml
-@@ -346,6 +346,11 @@ Rectangle {
+@@ -346,6 +346,15 @@ Rectangle {
          // while hovered or on the keyboard's row.
          property string dismissText
          signal dismissed()
 +        // A trailing button of the row's own, for what it can do besides
-+        // being opened (a plugin's unmount, say), shown the same way.
++        // being opened (a plugin's unmount, say). It shows over the row's
++        // icon while the row is hovered or on the keyboard's row, the way a
++        // mounted drive's eject does.
 +        property string actionGlyph
 +        property string actionText
 +        signal actionTriggered()
++        readonly property bool actionShown: actionText.length > 0
++                                          && (row.hovered || rowAction.hovered || row.keyed)
          property string status
          property color statusColor
          // A quiet second line under the name, for what's too long to sit
-@@ -353,7 +358,14 @@ Rectangle {
-         property string detail
-         // Room at the row's far end (its left, when mirrored), for the dismiss
-         // button over it. Padding isn't mirrored by itself.
--        readonly property real endPadding: dismiss.visible ? dismiss.implicitWidth + 6 : 14
-+        readonly property real endPadding: {
-+            let room = 14
-+            if (rowAction.visible)
-+                room += rowAction.implicitWidth + 6
-+            if (dismiss.visible)
-+                room += dismiss.implicitWidth + 6
-+            return room
-+        }
-         // What a plugin says about this folder: a status, and an icon of
-         // its own.
-         readonly property var mark: dropPath.length > 0 ? plugins.marks[dropPath] : undefined
-@@ -425,6 +437,17 @@ Rectangle {
+@@ -385,11 +394,11 @@ Rectangle {
+         }
+         contentItem: RowLayout {
+             spacing: 14
+-            // Kept in its place, but empty, while the row shows a button
++            // Kept in its place, but hidden, while the row shows its button
+             // over it. A plugin's mark can give the row an icon of its own.
+             Glyph {
+                 name: row.mark && row.mark.icon ? row.mark.icon : row.glyph
+-                opacity: !row.glyph ? 0 : row.dimmed && !row.hovered && !row.keyed ? 0.65 : 1
++                opacity: !row.glyph || row.actionShown ? 0 : row.dimmed && !row.hovered && !row.keyed ? 0.65 : 1
+                 color: row.active ? theme.brightForeground
+                      : row.dimmed && !row.hovered && !row.keyed ? theme.secondaryForeground : theme.foreground
+             }
+@@ -425,6 +434,21 @@ Rectangle {
                  size: 11
              }
          }
 +        IconButton {
 +            id: rowAction
-+            anchors.right: dismiss.visible ? dismiss.left : parent.right
++            // Over the row's own icon, centered on it, as the drive rows'
++            // eject is: the row keeps its shape and the control lands where
++            // the eye already is.
++            anchors.left: parent.left
++            anchors.leftMargin: row.leftPadding + Math.round(9 * theme.textScale) - implicitWidth / 2
 +            anchors.verticalCenter: parent.verticalCenter
 +            implicitWidth: Math.round(28 * theme.textScale)
 +            implicitHeight: Math.round(28 * theme.textScale)
-+            visible: row.actionText.length > 0 && (row.hovered || hovered || row.keyed)
++            visible: row.actionShown
 +            glyph: row.actionGlyph
 +            text: row.actionText
 +            onClicked: row.actionTriggered()
@@ -60,7 +66,7 @@ index 469ed84..8867e5e 100644
          IconButton {
              id: dismiss
              anchors.right: parent.right
-@@ -711,6 +734,9 @@ Rectangle {
+@@ -711,6 +735,9 @@ Rectangle {
                              onClicked: sidebar.target.open(modelData.path)
                              dismissText: modelData.forgettable ? qsTr("Remove from the sidebar") : ""
                              onDismissed: plugins.forget(itemRow.modelData.plugin, itemRow.modelData.id)

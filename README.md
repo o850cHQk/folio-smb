@@ -8,9 +8,9 @@ and it mounts through GVfs and opens.
 
 ```
 SMB
-  Network              <- the entry: the computers, and what they share
-  data             ⏏   <- a share mounted now, drawn as a drive
-  tech             ⏏      the eject at its end unmounts it
+  Network              the entry: the computers, and what they share
+  data                 a share mounted now, drawn as a drive
+  tech                 hovered, this row's drive icon becomes the eject
 ```
 
 A share nobody has mounted yet isn't in this section at all: it lives in the
@@ -83,18 +83,19 @@ Three sources:
 
 ## Unmounting
 
-Every mounted share has an **eject button at the end of its own row** — the
-patch below is what draws it — which unmounts the share through GVfs and says
-so in the status bar. Right-clicking any file or folder inside a mounted share
-gives **Unmount Share** as well.
+Every mounted share answers the same way a mounted USB drive does: hover its
+row and **its icon becomes the eject**, which unmounts the share through GVfs
+and says so in the status bar (the patch below is what draws that — stock Folio
+has no control of its own on a plugin's row). Right-clicking any file or folder
+inside a mounted share gives **Unmount Share** as well.
 
-Without the patch (stock Folio) the eject can't be drawn there: a plugin's row
-can only be *opened*, and the only control Folio draws on a row itself is the
-✕ that takes a row off the sidebar, which forgets the row rather than running
-anything. On a Folio with no `/usr/share/folio/row-buttons` marker — the file
-the patched build installs — the plugin quietly puts the unmount back on a row
-of its own instead, so the share is never unmountable from the sidebar. F5
-after installing or replacing Folio is enough for the plugin to switch.
+A plugin's row can only be *opened*, and the only control Folio draws on a row
+itself is the ✕ that takes it off the sidebar, which forgets the row rather
+than running anything — so without the patch there is no hover control at all.
+On a Folio with no `/usr/share/folio/row-buttons` marker — the file the patched
+build installs — the plugin quietly puts the unmount back on a row of its own
+instead, so a share is never unmountable from the sidebar. F5 after installing
+or replacing Folio is enough for the plugin to switch.
 
 Known rough edge: after an unmount, a pane still showing that folder keeps
 showing what it last read until you navigate somewhere else. Folio isn't told
@@ -103,11 +104,11 @@ the mount went away; the plugin only drops its row.
 ## The local Folio patch
 
 `patches/folio/` is a rebuild of the `folio` package with one small addition:
-an item may carry a `button`, a control drawn at the right end of the row it
-makes, shown while the row is hovered or on the keyboard's row exactly as the
-✕ is. It is a local extension to the plugin interface, documented in
-`docs/plugins.md` by the patch itself; a Folio without it ignores the key, and
-the row simply has no button.
+an item may carry a `button`, a control drawn over the icon of the row it
+makes (centred on it, as the drives' eject is), which replaces that icon while
+the row is hovered or on the keyboard's row. It is a local extension to the
+plugin interface, documented in `docs/plugins.md` by the patch itself; a Folio
+without it ignores the key, and the row simply has no button.
 
 ```sh
 patches/folio/apply.sh      # builds it and installs it (one approval prompt)
