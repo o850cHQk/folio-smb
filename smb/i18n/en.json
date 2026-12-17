@@ -1,0 +1,18 @@
+{
+  "SMB": "SMB",
+  "Network": "Network",
+  "Computer": "Computer",
+  "No computers sharing files were found": "No computers sharing files were found",
+  "Unmount Share": "Unmount Share",
+  "Unmounting %1…": "Unmounting %1…",
+  "Unmount %1": "Unmount %1",
+  "Unmounted %1.": "Unmounted %1.",
+  "Could not unmount %1: %2": "Could not unmount %1: %2",
+  "Could not list the shares on %1: %2": "Could not list the shares on %1: %2",
+  "%1 shares nothing.": "%1 shares nothing.",
+  "No computer was given.": "No computer was given.",
+  "Nothing selected is on a mounted share.": "Nothing selected is on a mounted share.",
+  "Server": "Server",
+  "Share": "Share",
+  "State": "State"
+}

@@ -1,0 +1,41 @@
+#!/bin/sh
+# Unmounts the SMB share named by an smb:// address, or the one the selected
+# files are in (the right-click menu's Unmount Share).
+
+set -eu
+cd "$(dirname "$0")" || exit 1
+. ./lib.sh
+
+url=
+for arg in "$@"; do
+    case $arg in
+        smb://*)
+            url=$arg
+            break
+            ;;
+        /*)
+            found=$(url_from_gvfs "$arg")
+            if [ -n "$found" ]; then
+                url=$found
+                break
+            fi
+            ;;
+    esac
+done
+
+if [ -z "$url" ]; then
+    jq -cn '{error: "Nothing selected is on a mounted share."}'
+    exit 0
+fi
+
+rest=${url#smb://}
+rest=${rest%/}
+share=${rest#*/}
+name=${share:-$rest}
+
+if error=$(timeout 20 gio mount -u "$url" 2>&1); then
+    jq -cn --arg n "$name" '{notice: ["Unmounted %1.", $n]}'
+else
+    why=$(printf '%s' "$error" | head -n 1)
+    jq -cn --arg n "$name" --arg why "$why" '{error: ["Could not unmount %1: %2", $n, $why]}'
+fi

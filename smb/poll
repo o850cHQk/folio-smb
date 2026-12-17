@@ -1,0 +1,35 @@
+#!/bin/sh
+# Prints the plugin's items: the computers found on the network, the shares
+# of the ones opened in the sidebar, and the shares mounted now -- each with a
+# row of its own to unmount it.
+
+set -eu
+cd "$(dirname "$0")" || exit 1
+. ./lib.sh
+
+state=$(state_dir)
+mkdir -p "$state/shares"
+
+# Look again every minute, and keep what's known when the look finds nothing
+# (a laptop carried off the network still shows where its shares were).
+if [ "$(stale "$state/hosts.json" 60)" = yes ]; then
+    write_hosts "$state/hosts.json"
+fi
+[ -r "$state/hosts.json" ] || printf '[]\n' > "$state/hosts.json"
+[ -r "$state/expanded.json" ] || printf '[]\n' > "$state/expanded.json"
+
+# The shares listed for each computer, as {address: [share, ...]}.
+shares='{}'
+for address in $(jq -r '.[].address' "$state/hosts.json"); do
+    cache="$state/shares/$(printf '%s' "$address" | tr ':/' '__').json"
+    [ -r "$cache" ] || continue
+    shares=$(printf '%s' "$shares" |
+        jq -c --arg key "$address" --slurpfile list "$cache" '. + {($key): ($list[0] // [])}')
+done
+
+exec jq -n \
+    --argjson hosts "$(cat "$state/hosts.json")" \
+    --argjson expanded "$(cat "$state/expanded.json")" \
+    --argjson shares "$shares" \
+    --argjson mounted "$(mounted_json)" \
+    -f items.jq

@@ -1,0 +1,49 @@
+#!/bin/sh
+# Lists a computer's SMB shares and shows them under it in the sidebar; run
+# again on the same computer, it hides them.
+
+set -eu
+cd "$(dirname "$0")" || exit 1
+. ./lib.sh
+
+address=${1:-}
+if [ -z "$address" ]; then
+    jq -cn '{error: "No computer was given."}'
+    exit 0
+fi
+
+state=$(state_dir)
+mkdir -p "$state/shares"
+expanded="$state/expanded.json"
+cache="$state/shares/$(printf '%s' "$address" | tr ':/' '__').json"
+[ -r "$expanded" ] || printf '[]\n' > "$expanded"
+
+# Already open: the row closes it again.
+if jq -e --arg a "$address" 'index($a) != null' "$expanded" >/dev/null 2>&1; then
+    jq -c --arg a "$address" 'map(select(. != $a))' "$expanded" > "$expanded.new"
+    mv "$expanded.new" "$expanded"
+    exit 0
+fi
+
+# What the computer shares now, a name a line. GVfs asks without mounting
+# anything, so this is the list Nautilus shows; the administrative ($) and
+# hidden shares are the ones nobody picks.
+if listing=$(timeout 15 gio list "smb://$address/" 2>&1); then
+    printf '%s\n' "$listing" |
+        sed -e '/^[[:space:]]*$/d' -e '/\$$/d' -e '/^\./d' |
+        jq -Rsc 'split("\n") | map(select(length > 0)) | unique' > "$cache.new"
+    mv "$cache.new" "$cache"
+else
+    why=$(printf '%s' "$listing" | head -n 1)
+    jq -cn --arg who "$address" --arg why "$why" \
+        '{error: ["Could not list the shares on %1: %2", $who, $why]}'
+    exit 0
+fi
+
+if [ "$(jq 'length' "$cache")" = 0 ]; then
+    jq -cn --arg who "$address" '{notice: ["%1 shares nothing.", $who]}'
+    exit 0
+fi
+
+jq -c --arg a "$address" '. + [$a]' "$expanded" > "$expanded.new"
+mv "$expanded.new" "$expanded"

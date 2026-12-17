@@ -1,0 +1,4 @@
+# A stale computer or share read from a real server, kept out of git.
+*.bak
+*~
+.DS_Store
